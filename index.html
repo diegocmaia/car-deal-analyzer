@@ -20,7 +20,7 @@
     <form id="deal" autocomplete="off">
       <fieldset class="offer">
         <legend>Proposta da loja</legend>
-        <p class="fs-hint">Atualize a cada nova oferta do vendedor.</p>
+        <p class="fs-hint">Atualize a cada nova oferta do vendedor e registre a rodada.</p>
         <label>Preço do carro novo (R$)
           <input name="price" type="text" inputmode="numeric" data-kind="money" /></label>
         <label>Avaliação do seu usado (R$)
@@ -34,6 +34,7 @@
         <label>Tarifas financiadas (R$)
           <input name="fees" type="text" inputmode="numeric" data-kind="money" />
           <small>TAC, IOF, seguro prestamista…</small></label>
+        <button type="button" id="saveRound" class="save-round">Registrar como rodada 1</button>
       </fieldset>
 
       <details class="plan" id="plan" open>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeDeal, installment, presentValue, annualToMonthly, rateTradeIn, negotiationScript } from '../src/deal.js';
+import { analyzeDeal, installment, presentValue, annualToMonthly, rateTradeIn, negotiationScript, offerHistory } from '../src/deal.js';
 
 const close = (a, b, tol = 1) => assert.ok(Math.abs(a - b) <= tol, `${a} ≉ ${b}`);
 
@@ -77,4 +77,27 @@ test('negotiationScript asks for a cash discount only when the buyer can pay cas
   assert.match(financed, /CET por escrito/);
   const cash = negotiationScript(a, { canPayCash: true }).join('\n');
   assert.match(cash, /Se eu pagar à vista/);
+});
+
+test('offerHistory tracks concessions in difference to pay', () => {
+  const h = offerHistory([
+    { price: 215000, tradeIn: 96000 },   // 119.000
+    { price: 213000, tradeIn: 100000 },  // 113.000 (−6.000)
+    { price: 213000, tradeIn: 102000 },  // 111.000 (−2.000)
+  ], 96000);
+  assert.deepEqual(h.rows.map((r) => r.difference), [119000, 113000, 111000]);
+  assert.deepEqual(h.rows.map((r) => r.change), [null, -6000, -2000]);
+  assert.equal(h.totalConceded, 8000);
+  assert.equal(h.gapToTarget, 15000);
+  assert.equal(h.trend, 'slowing');
+});
+
+test('offerHistory trend', () => {
+  const trend = (...diffs) => offerHistory(diffs.map((d) => ({ price: d, tradeIn: 0 }))).trend;
+  assert.equal(trend(100), null);
+  assert.equal(trend(100, 90), 'moving');
+  assert.equal(trend(100, 95, 85), 'moving');
+  assert.equal(trend(100, 90, 90), 'stalled');
+  assert.equal(trend(100, 90, 92), 'worse');
+  assert.equal(offerHistory([]).gapToTarget, null);
 });

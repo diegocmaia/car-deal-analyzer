@@ -145,3 +145,41 @@ export function negotiationScript(a, { newCar = 'o carro novo', usedCar = 'meu c
   lines.push('Se o valor não fechar, podem incluir emplacamento, IPVA, wallbox instalado ou revisões?');
   return lines;
 }
+
+/**
+ * Round-by-round summary of the dealer's offers, in "difference to pay" (price − trade-in).
+ * @param {{price: number, tradeIn: number}[]} rounds  offers in the order they were made
+ * @param {number|null} target  the buyer's target difference, or null if unknown
+ * @returns rows with each round's difference and change vs. the previous round,
+ *   the total the dealer has conceded, the gap to the target (> 0 = still above it),
+ *   and the trend of the last round: 'moving' | 'slowing' | 'stalled' | 'worse' | null.
+ */
+export function offerHistory(rounds, target = null) {
+  const diffs = rounds.map((r) => Math.max(0, (r.price || 0) - (r.tradeIn || 0)));
+  const rows = rounds.map((r, i) => ({
+    round: i + 1,
+    price: r.price,
+    tradeIn: r.tradeIn,
+    difference: diffs[i],
+    change: i > 0 ? diffs[i] - diffs[i - 1] : null,
+  }));
+  if (!rows.length) return { rows, totalConceded: 0, gapToTarget: null, trend: null };
+
+  // A concession is a drop in the difference: positive = the dealer gave ground.
+  const concessions = diffs.slice(1).map((d, i) => diffs[i] - d);
+  const last = concessions.at(-1);
+  let trend = null;
+  if (last != null) {
+    if (last < 0) trend = 'worse';
+    else if (last === 0) trend = 'stalled';
+    else if (concessions.length >= 2 && last < concessions.at(-2)) trend = 'slowing';
+    else trend = 'moving';
+  }
+
+  return {
+    rows,
+    totalConceded: diffs[0] - diffs.at(-1),
+    gapToTarget: target == null ? null : diffs.at(-1) - target,
+    trend,
+  };
+}

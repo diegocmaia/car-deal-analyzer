@@ -1,4 +1,4 @@
-import { analyzeDeal, annualToMonthly, brl, pct, negotiationScript } from './deal.js';
+import { analyzeDeal, annualToMonthly, brl, pct, negotiationScript, offerHistory } from './deal.js';
 
 // Example: Renegade Sahara 2026 (FIPE dez/2026) → Geely EX5 EM-i Max.
 const DEFAULTS = {
@@ -20,6 +20,7 @@ const out = document.getElementById('results');
 const bar = document.getElementById('bar');
 const plan = document.getElementById('plan');
 const dealerBtn = document.getElementById('dealerMode');
+const saveRoundBtn = document.getElementById('saveRound');
 
 // Input kinds (data-kind): money and int accept digits only, decimal accepts a comma or a dot.
 const KIND = {};
@@ -54,17 +55,29 @@ function reformatMoney(el) {
 
 // State lives in the URL hash (never sent to a server) so a deal can be bookmarked/shared.
 let dealer = false;
+let rounds = []; // dealer offers recorded so far: [{ price, tradeIn }]
+
+// Rounds go in the hash as "price-tradeIn" pairs joined by "_": rodadas=215000-96000_213000-100000
+const encodeRounds = (list) => list.map((r) => `${r.price}-${r.tradeIn}`).join('_');
+function decodeRounds(str) {
+  if (!str) return [];
+  return str.split('_')
+    .map((pair) => pair.split('-').map(Number))
+    .filter(([price, tradeIn]) => Number.isFinite(price) && Number.isFinite(tradeIn))
+    .map(([price, tradeIn]) => ({ price, tradeIn }));
+}
 
 function readState() {
   const params = new URLSearchParams(location.hash.slice(1));
   const state = { ...DEFAULTS };
   for (const [k, v] of params) if (k in state) state[k] = KIND[k] === 'text' ? v : Number(v) || 0;
-  return { state, dealer: params.get('loja') === '1' };
+  return { state, dealer: params.get('loja') === '1', rounds: decodeRounds(params.get('rodadas')) };
 }
 
 function writeState(state) {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(state)) params.set(k, v);
+  if (rounds.length) params.set('rodadas', encodeRounds(rounds));
   if (dealer) params.set('loja', '1');
   history.replaceState(null, '', `#${params}`);
 }
@@ -88,6 +101,58 @@ function formState() {
 const secret = (html) => dealer
   ? `<span class="secret" tabindex="0" role="button" aria-label="Valor oculto. Segure para ver">${html}</span>`
   : html;
+
+// Change in difference to pay: a drop is good for the buyer.
+const change = (v) => v === 0
+  ? '<span class="muted">sem mudança</span>'
+  : `<span class="${v < 0 ? 'pos' : 'neg'}">${v < 0 ? '−' : '+'}${brl(Math.abs(v))}</span>`;
+
+const TREND = {
+  moving: 'A loja ainda está cedendo. Continue negociando.',
+  slowing: 'As concessões estão diminuindo: a loja pode estar perto do limite dela.',
+  stalled: 'A loja não cedeu na última rodada. Tente outro argumento: uma proposta concorrente por escrito ou incluir itens (emplacamento, IPVA, revisões).',
+  worse: 'A diferença subiu na última rodada. Peça para voltar à proposta anterior, por escrito.',
+};
+
+function isUnsaved(s) {
+  const last = rounds.at(-1);
+  return !last || last.price !== s.price || last.tradeIn !== s.tradeInOffer;
+}
+
+function roundsCard(s, a) {
+  saveRoundBtn.disabled = !isUnsaved(s);
+  saveRoundBtn.textContent = isUnsaved(s) ? `Registrar como rodada ${rounds.length + 1}` : 'Proposta registrada';
+  if (!rounds.length) return '';
+
+  const h = offerHistory(rounds, a.targets ? a.targets.target : null);
+  const rows = h.rows.map((r) => `<tr><td>${r.round}ª</td><td>${brl(r.difference)}</td><td>${r.change == null ? '' : change(r.change)}</td></tr>`);
+  if (isUnsaved(s)) {
+    rows.push(`<tr class="draft"><td>Atual <small>não registrada</small></td><td>${brl(a.cashPrice)}</td>
+      <td>${change(a.cashPrice - h.rows.at(-1).difference)}</td></tr>`);
+  }
+
+  const summary = [];
+  if (h.rows.length > 1) summary.push(`A loja já cedeu <strong>${brl(h.totalConceded)}</strong> desde a primeira proposta.`);
+  if (h.gapToTarget != null) {
+    summary.push(h.gapToTarget > 0
+      ? `Faltam <strong>${secret(brl(h.gapToTarget))}</strong> para a sua meta.`
+      : 'A última rodada já está na sua meta.');
+  }
+
+  return `<div class="card">
+    <h2>Rodadas <small>(diferença a pagar)</small></h2>
+    <table class="rounds">
+      <thead><tr><th>Rodada</th><th>Diferença</th><th>Variação</th></tr></thead>
+      <tbody>${rows.join('')}</tbody>
+    </table>
+    ${summary.length ? `<p>${summary.join(' ')}</p>` : ''}
+    ${h.trend ? `<p class="hint">${TREND[h.trend]}</p>` : ''}
+    <div class="actions">
+      <button type="button" class="link" data-act="undo">Apagar última rodada</button>
+      <button type="button" class="link" data-act="clear">Limpar todas</button>
+    </div>
+  </div>`;
+}
 
 function render(s) {
   const a = analyzeDeal({
@@ -149,6 +214,8 @@ function render(s) {
       <strong>${brl(a.nominalDifference)}</strong>
       ${a.installments > 0 ? `<em>${brl(a.realDifference)} em valor de hoje</em>` : ''}
     </div>
+
+    ${roundsCard(s, a)}
 
     ${a.fipe > 0 ? `<div class="card">
       <h2>Avaliação do usado ${band}</h2>
@@ -213,8 +280,30 @@ function setDealer(on) {
 
 dealerBtn.addEventListener('click', () => setDealer(!dealer));
 
+function update() {
+  const s = formState();
+  writeState(s);
+  render(s);
+}
+
+saveRoundBtn.addEventListener('click', () => {
+  const s = formState();
+  if (!isUnsaved(s)) return;
+  rounds.push({ price: s.price, tradeIn: s.tradeInOffer });
+  update();
+});
+
+out.addEventListener('click', (e) => {
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'undo') rounds.pop();
+  else if (act === 'clear' && confirm('Apagar todas as rodadas registradas?')) rounds = [];
+  else return;
+  update();
+});
+
 const initial = readState();
 fillForm(initial.state);
+rounds = initial.rounds;
 setDealer(initial.dealer);
 
 form.addEventListener('input', (e) => {
