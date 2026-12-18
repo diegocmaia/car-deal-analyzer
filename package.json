@@ -1,0 +1,12 @@
+{
+  "name": "car-deal-analyzer",
+  "version": "0.1.0",
+  "description": "Helps car buyers in Brazil see the real price of a deal: trade-in vs FIPE, financing in today's money, negotiation targets and script.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "dev": "npx --yes serve ."
+  },
+  "license": "MIT"
+}

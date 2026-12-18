@@ -1,0 +1,140 @@
+// Pure deal math — no DOM, so it runs in the browser and in `node --test`.
+// All money in BRL (number), rates as monthly decimals (0.01 = 1% a.m.).
+
+export const TRADE_IN_BANDS = [
+  { min: 0.0, max: 0.8, key: 'bad', label: 'Muito baixa' },
+  { min: 0.8, max: 0.85, key: 'low', label: 'Abaixo do mercado' },
+  { min: 0.85, max: 0.92, key: 'fair', label: 'Justa' },
+  { min: 0.92, max: Infinity, key: 'great', label: 'Excelente' },
+];
+
+/** Fixed installment (Price/PMT). Zero rate → simple division. */
+export function installment(principal, monthlyRate, n) {
+  if (n <= 0 || principal <= 0) return 0;
+  if (!monthlyRate) return principal / n;
+  const r = monthlyRate;
+  return (principal * r) / (1 - Math.pow(1 + r, -n));
+}
+
+/** Present value of n equal payments, first one month from now. */
+export function presentValue(payment, monthlyRate, n) {
+  if (n <= 0 || payment <= 0) return 0;
+  if (!monthlyRate) return payment * n;
+  const r = monthlyRate;
+  return (payment * (1 - Math.pow(1 + r, -n))) / r;
+}
+
+/** Converts an annual rate (0.14 = 14% a.a.) to an equivalent monthly rate. */
+export function annualToMonthly(annual) {
+  return Math.pow(1 + annual, 1 / 12) - 1;
+}
+
+export function rateTradeIn(pctOfFipe) {
+  return TRADE_IN_BANDS.find((b) => pctOfFipe >= b.min && pctOfFipe < b.max);
+}
+
+/**
+ * @param {object} d
+ * @param {number} d.price            new car price (after any discount already given)
+ * @param {number} d.tradeInOffer     dealer's offer for the used car (0 if none)
+ * @param {number} d.tradeInFipe      FIPE value of the used car (0 if none)
+ * @param {number} d.downPct          required down payment as share of price (0.7)
+ * @param {number} d.installments     number of monthly installments (0 = cash)
+ * @param {number} d.monthlyRate      financing rate per month (0 for "taxa zero")
+ * @param {number} d.fees             fees added to the financed amount (TAC, IOF, seguro…)
+ * @param {number} d.opportunityRate  what the buyer's money earns per month elsewhere
+ */
+export function analyzeDeal(d) {
+  const price = d.price || 0;
+  const tradeIn = d.tradeInOffer || 0;
+  const fipe = d.tradeInFipe || 0;
+  const n = d.installments || 0;
+  const financing = n > 0;
+
+  // Down payment: the trade-in counts toward it; anything above it reduces the financed part.
+  const requiredDown = financing ? price * (d.downPct ?? 0) : price;
+  const upfront = Math.min(price, Math.max(requiredDown, tradeIn));
+  const cashAtSigning = Math.max(0, upfront - tradeIn);
+  const financed = financing ? Math.max(0, price - upfront) + (d.fees || 0) : 0;
+
+  const pmt = installment(financed, d.monthlyRate || 0, n);
+  const totalInstallments = pmt * n;
+  const pvInstallments = presentValue(pmt, d.opportunityRate || 0, n);
+
+  // "Diferença": what leaves the buyer's pocket on top of the used car.
+  const nominalDifference = cashAtSigning + totalInstallments;
+  const realDifference = cashAtSigning + pvInstallments; // in today's money
+
+  // How much the financing is worth vs. paying the same price in cash today.
+  // A cash discount larger than this beats the financing offer.
+  const cashPrice = Math.max(0, price - tradeIn);
+  const financingBenefit = financing ? cashPrice - realDifference : 0;
+
+  const pctOfFipe = fipe > 0 ? tradeIn / fipe : null;
+  const band = pctOfFipe != null ? rateTradeIn(pctOfFipe) : null;
+
+  // Negotiation targets, expressed as the difference to pay (price − trade-in).
+  const targets = fipe > 0
+    ? {
+        opening: roundTo(price - fipe * 0.95, 500),
+        target: roundTo(price - fipe * 0.9, 500),
+        walkAway: roundTo(price - fipe * 0.85, 500),
+        tradeInFair: [fipe * 0.85, fipe * 0.92],
+        moneyLeftOnTable: Math.max(0, fipe * 0.85 - tradeIn),
+      }
+    : null;
+
+  return {
+    price,
+    tradeIn,
+    fipe,
+    requiredDown,
+    cashAtSigning,
+    financed,
+    installment: pmt,
+    installments: n,
+    totalInstallments,
+    pvInstallments,
+    hiddenInterest: totalInstallments - Math.max(0, financed - (d.fees || 0)),
+    nominalDifference,
+    realDifference,
+    cashPrice,
+    financingBenefit,
+    pctOfFipe,
+    band,
+    targets,
+  };
+}
+
+export function roundTo(value, step) {
+  return Math.round(value / step) * step;
+}
+
+export const brl = (v) =>
+  (v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+
+export const pct = (v, digits = 1) =>
+  v == null ? '—' : `${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: digits, minimumFractionDigits: digits })}%`;
+
+/** A short script the buyer can say/send to the dealer (pt-BR). */
+export function negotiationScript(a, { newCar = 'o carro novo', usedCar = 'meu carro' } = {}) {
+  const lines = [];
+  if (a.targets) {
+    lines.push(
+      `A avaliação de ${brl(a.tradeIn)} no ${usedCar} é ${pct(a.pctOfFipe)} da FIPE (${brl(a.fipe)}). ` +
+        `O mercado paga entre ${brl(a.targets.tradeInFair[0])} e ${brl(a.targets.tradeInFair[1])}, e tenho outras propostas nessa faixa.`
+    );
+    lines.push(
+      `Não quero discutir avaliação e desconto separados: quanto eu pago de diferença por ${newCar}? ` +
+        `Fecho hoje se a diferença ficar em ${brl(a.targets.opening)}.`
+    );
+  }
+  if (a.installments > 0) {
+    lines.push(
+      `Se eu pagar à vista em vez de financiar, qual o desconto? A taxa zero vale uns ${brl(a.financingBenefit)} para mim, ` +
+        `então só compensa se o desconto for maior que isso. E preciso do CET por escrito.`
+    );
+  }
+  lines.push('Se o valor não fechar, podem incluir emplacamento, IPVA, wallbox instalado ou revisões?');
+  return lines;
+}
