@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeDeal, installment, presentValue, annualToMonthly, rateTradeIn, negotiationScript, offerHistory } from '../src/deal.js';
+import { analyzeDeal, installment, presentValue, annualToMonthly, rateTradeIn, negotiationScript, offerHistory, verdict } from '../src/deal.js';
 
 const close = (a, b, tol = 1) => assert.ok(Math.abs(a - b) <= tol, `${a} ≉ ${b}`);
 
@@ -72,10 +72,10 @@ test('expensive financing has negative benefit', () => {
 test('negotiationScript asks for a cash discount only when the buyer can pay cash', () => {
   const a = analyzeDeal({ price: 215000, tradeInOffer: 96000, tradeInFipe: 132128, downPct: 0.7,
     installments: 18, monthlyRate: 0, fees: 0, opportunityRate: annualToMonthly(0.13) });
-  const financed = negotiationScript(a).join('\n');
+  const financed = negotiationScript(a).map((l) => l.text).join('\n');
   assert.doesNotMatch(financed, /à vista/);
   assert.match(financed, /CET por escrito/);
-  const cash = negotiationScript(a, { canPayCash: true }).join('\n');
+  const cash = negotiationScript(a, { canPayCash: true }).map((l) => l.text).join('\n');
   assert.match(cash, /Se eu pagar à vista/);
 });
 
@@ -108,4 +108,19 @@ test('targets include the trade-in value each one implies at the current price',
     [a.targets.opening, a.targets.target, a.targets.walkAway],
     [89500, 96000, 102500]);
   assert.deepEqual(a.targets.tradeInAt, { opening: 125500, target: 119000, walkAway: 112500 });
+});
+
+test('negotiationScript tags each line with its moment', () => {
+  const a = analyzeDeal({ price: 215000, tradeInOffer: 96000, tradeInFipe: 132128, downPct: 0.7, installments: 18 });
+  assert.deepEqual(negotiationScript(a).map((l) => l.moment),
+    ['Para abrir', 'Para propor', 'Sobre o financiamento', 'Se travar']);
+});
+
+test('verdict compares the difference to pay with target and walk-away', () => {
+  // FIPE 132.128 at price 215.000 → target 96.000, walk-away 102.500
+  const at = (tradeInOffer) => verdict(analyzeDeal({ price: 215000, tradeInOffer, tradeInFipe: 132128 }));
+  assert.deepEqual(at(120000), { key: 'close', toTarget: 0, toWalkAway: 0 });
+  assert.deepEqual(at(115000), { key: 'push', toTarget: 4000, toWalkAway: 0 });
+  assert.deepEqual(at(96000), { key: 'stop', toTarget: 23000, toWalkAway: 16500 });
+  assert.equal(verdict(analyzeDeal({ price: 215000, tradeInOffer: 96000 })), null);
 });

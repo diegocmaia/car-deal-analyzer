@@ -16,41 +16,54 @@
     <p class="lede">Junte preço, avaliação do usado e financiamento num número só: <strong>quanto você realmente paga</strong>.</p>
   </header>
 
+  <div id="example" class="example" hidden>
+    <p><strong>Isto é um exemplo.</strong> Os números abaixo são de uma negociação fictícia, para você ver como a ferramenta funciona.</p>
+    <div class="example-actions">
+      <button type="button" id="startFresh">Começar com meus dados</button>
+      <button type="button" id="keepExample" class="link">Continuar com o exemplo</button>
+    </div>
+  </div>
+
   <main>
     <form id="deal" autocomplete="off">
+      <details class="plan" id="plan" open>
+        <summary>1. Seus dados <small>preencha antes de ir à loja</small></summary>
+        <label>Carro novo (modelo) <input name="newCar" type="text" /></label>
+        <label>Seu usado (modelo) <input name="usedCar" type="text" /></label>
+        <label for="f-fipe">Valor FIPE do usado (R$)
+          <button type="button" class="help" popovertarget="h-fipe" aria-label="O que é a FIPE?">?</button>
+          <input id="f-fipe" name="tradeInFipe" type="text" inputmode="numeric" data-kind="money" />
+          <small><a href="https://veiculos.fipe.org.br" target="_blank" rel="noopener">consultar FIPE</a></small>
+        </label>
+        <label for="f-rende">Seu dinheiro rende (% a.a.)
+          <button type="button" class="help" popovertarget="h-rende" aria-label="O que é isso?">?</button>
+          <input id="f-rende" name="opportunityAnnual" type="text" inputmode="decimal" data-kind="decimal" />
+          <small>ex.: CDI líquido</small></label>
+        <label class="check"><input name="canPayCash" type="checkbox" data-kind="bool" />
+          Tenho o valor todo para pagar à vista</label>
+      </details>
+
       <fieldset class="offer">
-        <legend>Proposta da loja</legend>
+        <legend>2. Proposta da loja</legend>
         <p class="fs-hint">Atualize a cada nova oferta do vendedor e registre a rodada.</p>
         <label>Preço do carro novo (R$)
           <input name="price" type="text" inputmode="numeric" data-kind="money" /></label>
         <label>Avaliação do seu usado (R$)
           <input name="tradeInOffer" type="text" inputmode="numeric" data-kind="money" /></label>
-        <label>Entrada exigida (%)
-          <input name="downPct" type="text" inputmode="numeric" data-kind="int" /></label>
+        <label for="f-entrada">Entrada exigida (%)
+          <button type="button" class="help" popovertarget="h-entrada" aria-label="O que é a entrada exigida?">?</button>
+          <input id="f-entrada" name="downPct" type="text" inputmode="numeric" data-kind="int" /></label>
         <label>Parcelas (0 = à vista)
           <input name="installments" type="text" inputmode="numeric" data-kind="int" /></label>
-        <label>Juros (% a.m.)
-          <input name="monthlyRate" type="text" inputmode="decimal" data-kind="decimal" /></label>
-        <label>Tarifas financiadas (R$)
-          <input name="fees" type="text" inputmode="numeric" data-kind="money" />
+        <label for="f-juros">Juros (% a.m.)
+          <button type="button" class="help" popovertarget="h-juros" aria-label="O que considerar nos juros?">?</button>
+          <input id="f-juros" name="monthlyRate" type="text" inputmode="decimal" data-kind="decimal" /></label>
+        <label for="f-tarifas">Tarifas financiadas (R$)
+          <button type="button" class="help" popovertarget="h-tarifas" aria-label="O que são as tarifas?">?</button>
+          <input id="f-tarifas" name="fees" type="text" inputmode="numeric" data-kind="money" />
           <small>TAC, IOF, seguro prestamista…</small></label>
         <button type="button" id="saveRound" class="save-round">Registrar como rodada 1</button>
       </fieldset>
-
-      <details class="plan" id="plan" open>
-        <summary>Seus dados <small>preencha antes de ir à loja</small></summary>
-        <label>Carro novo (modelo) <input name="newCar" type="text" /></label>
-        <label>Seu usado (modelo) <input name="usedCar" type="text" /></label>
-        <label>Valor FIPE do usado (R$)
-          <input name="tradeInFipe" type="text" inputmode="numeric" data-kind="money" />
-          <small><a href="https://veiculos.fipe.org.br" target="_blank" rel="noopener">consultar FIPE</a></small>
-        </label>
-        <label>Seu dinheiro rende (% a.a.)
-          <input name="opportunityAnnual" type="text" inputmode="decimal" data-kind="decimal" />
-          <small>ex.: CDI líquido</small></label>
-        <label class="check"><input name="canPayCash" type="checkbox" data-kind="bool" />
-          Tenho o valor todo para pagar à vista</label>
-      </details>
     </form>
 
     <section id="results" aria-live="polite"></section>
@@ -61,6 +74,53 @@
   <footer>
     <p>Ferramenta de apoio à negociação, não é consultoria financeira. Os dados ficam só no seu navegador (no endereço da página).</p>
   </footer>
+
+  <!-- Plain-language explanations, opened by the "?" buttons. -->
+  <div popover id="h-diferenca" class="help-pop">
+    <strong>Diferença a pagar</strong>
+    <p>Preço do carro novo menos o que a loja paga no seu usado. É o número que importa: a loja pode dar desconto no preço e tirar na avaliação, ou o contrário. Negocie sempre a diferença.</p>
+    <button type="button" popovertarget="h-diferenca" popovertargetaction="hide">Entendi</button>
+  </div>
+  <div popover id="h-fipe" class="help-pop">
+    <strong>Tabela FIPE</strong>
+    <p>Preço médio de mercado de cada carro usado, atualizado todo mês. Lojas e seguradoras usam como referência. Na troca, as lojas costumam oferecer de 80% a 92% da FIPE; de 85% a 92% é justo.</p>
+    <button type="button" popovertarget="h-fipe" popovertargetaction="hide">Entendi</button>
+  </div>
+  <div popover id="h-metas" class="help-pop">
+    <strong>Metas de negociação</strong>
+    <p><b>Abrir pedindo</b>: o primeiro valor que você propõe. <b>Meta</b>: um bom negócio. <b>Limite</b>: o máximo que você aceita; acima disso, não feche. Todas são calculadas a partir da FIPE do seu usado.</p>
+    <button type="button" popovertarget="h-metas" popovertargetaction="hide">Entendi</button>
+  </div>
+  <div popover id="h-entrada" class="help-pop">
+    <strong>Entrada exigida</strong>
+    <p>Parte do preço que a loja quer receber na assinatura para liberar o financiamento. O seu usado conta como parte da entrada; o que faltar você paga em dinheiro.</p>
+    <button type="button" popovertarget="h-entrada" popovertargetaction="hide">Entendi</button>
+  </div>
+  <div popover id="h-juros" class="help-pop">
+    <strong>Juros e CET</strong>
+    <p>Taxa mensal do financiamento (“taxa zero” = 0). Mesmo com taxa zero, peça o <b>CET</b> (Custo Efetivo Total) por escrito: ele soma juros, tarifas, impostos e seguros, e a loja é obrigada a informar.</p>
+    <button type="button" popovertarget="h-juros" popovertargetaction="hide">Entendi</button>
+  </div>
+  <div popover id="h-tarifas" class="help-pop">
+    <strong>Tarifas financiadas</strong>
+    <p>Custos somados ao valor financiado: <b>TAC</b> (tarifa de cadastro), <b>IOF</b> (imposto) e <b>seguro prestamista</b> (quita a dívida em caso de morte ou invalidez). Costumam vir escondidos em ofertas de “taxa zero”. O seguro não é obrigatório.</p>
+    <button type="button" popovertarget="h-tarifas" popovertargetaction="hide">Entendi</button>
+  </div>
+  <div popover id="h-rende" class="help-pop">
+    <strong>Quanto seu dinheiro rende</strong>
+    <p>Quanto seu dinheiro renderia por ano se ficasse aplicado. Se não souber, use o CDI líquido (depois do imposto). Serve para saber quanto vale parcelar em vez de pagar tudo agora.</p>
+    <button type="button" popovertarget="h-rende" popovertargetaction="hide">Entendi</button>
+  </div>
+  <div popover id="h-hoje" class="help-pop">
+    <strong>Em valor de hoje</strong>
+    <p>R$ 1.000 daqui a um ano valem menos que R$ 1.000 agora, porque o dinheiro guardado rende. Por isso trazemos as parcelas para o valor de hoje, usando quanto seu dinheiro rende.</p>
+    <button type="button" popovertarget="h-hoje" popovertargetaction="hide">Entendi</button>
+  </div>
+  <div popover id="h-vale" class="help-pop">
+    <strong>Quanto o financiamento vale pra você</strong>
+    <p>A diferença entre pagar tudo agora e pagar parcelado, em valor de hoje. Positivo: parcelar é vantagem. Negativo: o financiamento custa mais do que seu dinheiro rende.</p>
+    <button type="button" popovertarget="h-vale" popovertargetaction="hide">Entendi</button>
+  </div>
 
   <script type="module" src="src/app.js"></script>
 </body>

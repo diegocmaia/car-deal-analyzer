@@ -124,33 +124,55 @@ export const pct = (v, digits = 1) =>
   v == null ? '—' : `${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: digits, minimumFractionDigits: digits })}%`;
 
 /**
- * A short script the buyer can say/send to the dealer (pt-BR).
+ * A short script the buyer can say/send to the dealer (pt-BR), one line per moment of the talk.
  * Most buyers can't pay the full price at once, so the cash-discount question is only
  * included when `canPayCash` is true; otherwise the line asks only about the CET.
+ * @returns {{moment: string, text: string}[]}
  */
 export function negotiationScript(a, { newCar = 'o carro novo', usedCar = 'meu carro', canPayCash = false } = {}) {
   const lines = [];
   if (a.targets) {
-    lines.push(
-      `A avaliação de ${brl(a.tradeIn)} no ${usedCar} é ${pct(a.pctOfFipe)} da FIPE (${brl(a.fipe)}). ` +
-        `O mercado paga entre ${brl(a.targets.tradeInFair[0])} e ${brl(a.targets.tradeInFair[1])}, e tenho outras propostas nessa faixa.`
-    );
-    lines.push(
-      `Não quero discutir avaliação e desconto separados: quanto eu pago de diferença por ${newCar}? ` +
-        `Fecho hoje se a diferença ficar em ${brl(a.targets.opening)}.`
-    );
+    lines.push({
+      moment: 'Para abrir',
+      text: `A avaliação de ${brl(a.tradeIn)} no ${usedCar} é ${pct(a.pctOfFipe)} da FIPE (${brl(a.fipe)}). ` +
+        `O mercado paga entre ${brl(a.targets.tradeInFair[0])} e ${brl(a.targets.tradeInFair[1])}, e tenho outras propostas nessa faixa.`,
+    });
+    lines.push({
+      moment: 'Para propor',
+      text: `Não quero discutir avaliação e desconto separados: quanto eu pago de diferença por ${newCar}? ` +
+        `Fecho hoje se a diferença ficar em ${brl(a.targets.opening)}.`,
+    });
   }
   if (a.installments > 0) {
-    lines.push(
-      canPayCash
+    lines.push({
+      moment: 'Sobre o financiamento',
+      text: canPayCash
         ? `Se eu pagar à vista em vez de financiar, qual o desconto? A taxa zero vale uns ${brl(a.financingBenefit)} para mim, ` +
             `então só compensa se o desconto for maior que isso. E preciso do CET por escrito.`
         : `Preciso do CET por escrito, com TAC, IOF e seguro prestamista discriminados. ` +
-            `Se algum desses estiver incluso, quero o valor sem ele.`
-    );
+            `Se algum desses estiver incluso, quero o valor sem ele.`,
+    });
   }
-  lines.push('Se o valor não fechar, podem incluir emplacamento, IPVA, wallbox instalado ou revisões?');
+  lines.push({
+    moment: 'Se travar',
+    text: 'Se o valor não fechar, podem incluir emplacamento, IPVA, wallbox instalado ou revisões?',
+  });
   return lines;
+}
+
+/**
+ * Where the current offer's difference to pay sits against the buyer's targets.
+ * 'close': at or below the target. 'push': between target and walk-away. 'stop': above walk-away.
+ * Returns null when there are no targets (no FIPE value) or no price yet.
+ */
+export function verdict(a) {
+  if (!a.targets || a.price <= 0) return null;
+  const d = a.cashPrice;
+  const t = a.targets;
+  const toTarget = Math.max(0, d - t.target);
+  if (d <= t.target) return { key: 'close', toTarget, toWalkAway: 0 };
+  if (d <= t.walkAway) return { key: 'push', toTarget, toWalkAway: 0 };
+  return { key: 'stop', toTarget, toWalkAway: d - t.walkAway };
 }
 
 /**

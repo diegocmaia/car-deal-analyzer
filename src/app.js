@@ -1,4 +1,4 @@
-import { analyzeDeal, annualToMonthly, brl, pct, negotiationScript, offerHistory } from './deal.js';
+import { analyzeDeal, annualToMonthly, brl, pct, negotiationScript, offerHistory, verdict } from './deal.js';
 
 // Example: Renegade Sahara 2026 (FIPE dez/2026) → Geely EX5 EM-i Max.
 const DEFAULTS = {
@@ -21,6 +21,7 @@ const bar = document.getElementById('bar');
 const plan = document.getElementById('plan');
 const dealerBtn = document.getElementById('dealerMode');
 const saveRoundBtn = document.getElementById('saveRound');
+const exampleBox = document.getElementById('example');
 
 // Input kinds (data-kind): money and int accept digits only, decimal accepts a comma or a dot.
 const KIND = {};
@@ -30,7 +31,7 @@ const intFmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
 
 function toDisplay(kind, v) {
   if (kind === 'text') return v;
-  if (kind === 'money') return intFmt.format(v);
+  if (kind === 'money') return v ? intFmt.format(v) : '';
   if (kind === 'decimal') return String(v).replace('.', ',');
   return String(v);
 }
@@ -56,6 +57,7 @@ function reformatMoney(el) {
 // State lives in the URL hash (never sent to a server) so a deal can be bookmarked/shared.
 let dealer = false;
 let rounds = []; // dealer offers recorded so far: [{ price, tradeIn }]
+let isExample = false; // the form still holds the sample deal from DEFAULTS
 
 // Rounds go in the hash as "price-tradeIn" pairs joined by "_": rodadas=215000-96000_213000-100000
 const encodeRounds = (list) => list.map((r) => `${r.price}-${r.tradeIn}`).join('_');
@@ -71,7 +73,13 @@ function readState() {
   const params = new URLSearchParams(location.hash.slice(1));
   const state = { ...DEFAULTS };
   for (const [k, v] of params) if (k in state) state[k] = KIND[k] === 'text' ? v : Number(v) || 0;
-  return { state, dealer: params.get('loja') === '1', rounds: decodeRounds(params.get('rodadas')) };
+  return {
+    state,
+    dealer: params.get('loja') === '1',
+    rounds: decodeRounds(params.get('rodadas')),
+    // No hash at all means a first visit: the form shows the sample deal.
+    isExample: !location.hash.slice(1) || params.get('ex') === '1',
+  };
 }
 
 function writeState(state) {
@@ -79,6 +87,7 @@ function writeState(state) {
   for (const [k, v] of Object.entries(state)) params.set(k, v);
   if (rounds.length) params.set('rodadas', encodeRounds(rounds));
   if (dealer) params.set('loja', '1');
+  if (isExample) params.set('ex', '1');
   history.replaceState(null, '', `#${params}`);
 }
 
@@ -101,6 +110,59 @@ function formState() {
 const secret = (html) => dealer
   ? `<span class="secret" tabindex="0" role="button" aria-label="Valor oculto. Segure para ver">${html}</span>`
   : html;
+
+// "?" button that opens a plain-language explanation (popover in index.html).
+const help = (key) =>
+  `<button type="button" class="help" popovertarget="h-${key}" aria-label="O que é isso?">?</button>`;
+
+// What the verdict card says. In dealer mode the whole card is blurred, so plain values here.
+const VERDICT = {
+  close: {
+    title: 'Bom negócio: pode fechar',
+    text: () => 'A diferença está na sua meta ou abaixo dela. Peça tudo por escrito antes de assinar.',
+  },
+  push: {
+    title: 'Aceitável: tente chegar na meta',
+    text: (v) => `Está dentro do seu limite, mas ainda faltam ${brl(v.toTarget)} para a meta.`,
+  },
+  stop: {
+    title: 'Acima do seu limite: não feche assim',
+    text: (v) => `A diferença precisa cair ${brl(v.toWalkAway)} para chegar no seu limite, e ${brl(v.toTarget)} para a meta.`,
+  },
+};
+
+function verdictCard(a) {
+  if (a.price <= 0) return '';
+  const v = verdict(a);
+  if (!v) {
+    return `<div class="card verdict none"><p>Preencha o <strong>valor FIPE do seu usado</strong> em “Seus dados” para saber se a proposta é boa.</p></div>`;
+  }
+  const body = `<strong class="verdict-title">${VERDICT[v.key].title}</strong><span class="verdict-text">${VERDICT[v.key].text(v)}</span>`;
+  return dealer
+    ? `<div class="card verdict"><span class="verdict-label">Veredito</span>${secret(body)}</div>`
+    : `<div class="card verdict ${v.key}">${body}</div>`;
+}
+
+function heroCard(a) {
+  if (a.price <= 0) {
+    return `<div class="card hero"><span>Diferença a pagar ${help('diferenca')}</span>
+      <p class="hint">Preencha o preço do carro novo e a avaliação do seu usado.</p></div>`;
+  }
+  const split = a.tradeIn > a.price
+    ? `Seu usado vale mais que o carro novo: a loja deveria te pagar ${brl(a.tradeIn - a.price)}.`
+    : `preço ${brl(a.price)} − seu usado ${brl(a.tradeIn)}`;
+  const financed = a.installments > 0
+    ? `<p class="hero-fin">Financiando: ${brl(a.cashAtSigning)} de entrada + ${a.installments}× ${brl(a.installment)}
+        = <strong>${brl(a.nominalDifference)}</strong> no total
+        <small>(${brl(a.realDifference)} em valor de hoje ${help('hoje')})</small></p>`
+    : '';
+  return `<div class="card hero">
+    <span>Diferença a pagar ${help('diferenca')}</span>
+    <strong>${brl(a.cashPrice)}</strong>
+    <em>${split}</em>
+    ${financed}
+  </div>`;
+}
 
 // Change in difference to pay: a drop is good for the buyer.
 const change = (v) => v === 0
@@ -172,7 +234,7 @@ function render(s) {
 
   const targets = a.targets
     ? `<div class="card">
-        <h2>Metas de negociação <small>(diferença a pagar)</small></h2>
+        <h2>Metas de negociação <small>(diferença a pagar)</small> ${help('metas')}</h2>
         <div class="ladder">
           <div><span>Abrir pedindo</span><strong>${brl(a.targets.opening)}</strong><em>pelo usado <b>${brl(a.targets.tradeInAt.opening)}</b></em><em>95% FIPE</em></div>
           <div class="goal"><span>Meta</span><strong>${secret(brl(a.targets.target))}</strong><em>pelo usado <b>${secret(brl(a.targets.tradeInAt.target))}</b></em><em>90% FIPE</em></div>
@@ -192,8 +254,8 @@ function render(s) {
           <dt>Entrada em dinheiro</dt><dd>${brl(a.cashAtSigning)}</dd>
           <dt>Parcelas</dt><dd>${a.installments}× ${brl(a.installment)}</dd>
           <dt>Juros + tarifas</dt><dd>${brl(a.hiddenInterest)}</dd>
-          <dt>Parcelas em valor de hoje</dt><dd>${brl(a.pvInstallments)}</dd>
-          <dt>Quanto o financiamento vale pra você</dt><dd class="${a.financingBenefit >= 0 ? 'pos' : 'neg'}">${secret(brl(a.financingBenefit))}</dd>
+          <dt>Parcelas em valor de hoje ${help('hoje')}</dt><dd>${brl(a.pvInstallments)}</dd>
+          <dt>Quanto o financiamento vale pra você ${help('vale')}</dt><dd class="${a.financingBenefit >= 0 ? 'pos' : 'neg'}">${secret(brl(a.financingBenefit))}</dd>
         </dl>
         <p class="hint">${a.financingBenefit >= 0
           ? (s.canPayCash
@@ -209,18 +271,15 @@ function render(s) {
   out.innerHTML = `
     ${dealer ? `<p class="mode-note">Modo loja: metas ocultas. Segure um valor borrado para ver.</p>` : ''}
 
-    <div class="card hero">
-      <span>Você paga além do usado</span>
-      <strong>${brl(a.nominalDifference)}</strong>
-      ${a.installments > 0 ? `<em>${brl(a.realDifference)} em valor de hoje</em>` : ''}
-    </div>
+    ${verdictCard(a)}
+    ${heroCard(a)}
 
     ${roundsCard(s, a)}
 
     ${a.fipe > 0 ? `<div class="card">
-      <h2>Avaliação do usado ${band}</h2>
+      <h2>Avaliação do usado ${band} ${help('fipe')}</h2>
       <div class="meter"><div style="width:${Math.min(100, (a.pctOfFipe || 0) * 100)}%"></div>
-        <i style="left:85%"></i><i style="left:92%"></i></div>
+        <i style="left:85%"><b>85%</b></i><i style="left:92%"><b>92%</b></i></div>
       <p>${brl(a.tradeIn)} = <strong>${pct(a.pctOfFipe)}</strong> da FIPE. Faixa justa em troca: 85–92%, ou seja, ${brl(a.fipe * 0.85)} a ${brl(a.fipe * 0.92)}.</p>
     </div>` : ''}
 
@@ -230,15 +289,15 @@ function render(s) {
     <div class="card">
       <h2>O que dizer na loja</h2>
       <ol class="script">${negotiationScript(a, { newCar: s.newCar || undefined, usedCar: s.usedCar || undefined, canPayCash: Boolean(s.canPayCash) })
-        .map((l) => `<li>${l}</li>`).join('')}</ol>
+        .map((l) => `<li><span class="moment">${l.moment}</span><span class="say">${l.text}</span></li>`).join('')}</ol>
       <button type="button" id="copy">Copiar roteiro</button>
     </div>`;
 
-  bar.innerHTML = `<span>Você paga além do usado</span><strong>${brl(a.nominalDifference)}</strong>${band}`;
+  bar.innerHTML = `<span>Diferença a pagar</span><strong>${brl(a.cashPrice)}</strong>${band}`;
   watchHero();
 
   document.getElementById('copy').onclick = async (e) => {
-    const text = [...out.querySelectorAll('.script li')].map((li) => li.textContent).join('\n\n');
+    const text = [...out.querySelectorAll('.script .say')].map((el) => el.textContent).join('\n\n');
     try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copiado!'; }
     catch { e.target.textContent = 'Não foi possível copiar'; }
   };
@@ -301,9 +360,34 @@ out.addEventListener('click', (e) => {
   update();
 });
 
+function showExample(on) {
+  isExample = on;
+  exampleBox.hidden = !on;
+}
+
+// Clear the sample deal. Keep the opportunity rate default: it's a sensible starting point.
+document.getElementById('startFresh').addEventListener('click', () => {
+  for (const k of Object.keys(DEFAULTS)) {
+    const el = form.elements[k];
+    if (KIND[k] === 'bool') el.checked = false;
+    else el.value = k === 'opportunityAnnual' ? toDisplay('decimal', DEFAULTS[k]) : '';
+  }
+  rounds = [];
+  showExample(false);
+  plan.open = true;
+  update();
+  form.elements.newCar.focus();
+});
+
+document.getElementById('keepExample').addEventListener('click', () => {
+  showExample(false);
+  update();
+});
+
 const initial = readState();
 fillForm(initial.state);
 rounds = initial.rounds;
+showExample(initial.isExample);
 setDealer(initial.dealer);
 
 form.addEventListener('input', (e) => {
