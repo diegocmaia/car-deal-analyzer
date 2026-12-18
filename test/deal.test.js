@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeDeal, installment, presentValue, annualToMonthly, rateTradeIn } from '../src/deal.js';
+import { analyzeDeal, installment, presentValue, annualToMonthly, rateTradeIn, negotiationScript } from '../src/deal.js';
 
 const close = (a, b, tol = 1) => assert.ok(Math.abs(a - b) <= tol, `${a} ≉ ${b}`);
 
@@ -67,4 +67,14 @@ test('expensive financing has negative benefit', () => {
   const a = analyzeDeal({ price: 100000, downPct: 0.5, installments: 24, monthlyRate: 0.02, fees: 1500, opportunityRate: 0.008 });
   assert.ok(a.financingBenefit < 0);
   assert.ok(a.hiddenInterest > 1500);
+});
+
+test('negotiationScript asks for a cash discount only when the buyer can pay cash', () => {
+  const a = analyzeDeal({ price: 215000, tradeInOffer: 96000, tradeInFipe: 132128, downPct: 0.7,
+    installments: 18, monthlyRate: 0, fees: 0, opportunityRate: annualToMonthly(0.13) });
+  const financed = negotiationScript(a).join('\n');
+  assert.doesNotMatch(financed, /à vista/);
+  assert.match(financed, /CET por escrito/);
+  const cash = negotiationScript(a, { canPayCash: true }).join('\n');
+  assert.match(cash, /Se eu pagar à vista/);
 });

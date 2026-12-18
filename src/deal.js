@@ -116,8 +116,12 @@ export const brl = (v) =>
 export const pct = (v, digits = 1) =>
   v == null ? '—' : `${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: digits, minimumFractionDigits: digits })}%`;
 
-/** A short script the buyer can say/send to the dealer (pt-BR). */
-export function negotiationScript(a, { newCar = 'o carro novo', usedCar = 'meu carro' } = {}) {
+/**
+ * A short script the buyer can say/send to the dealer (pt-BR).
+ * Most buyers can't pay the full price at once, so the cash-discount question is only
+ * included when `canPayCash` is true; otherwise the line asks only about the CET.
+ */
+export function negotiationScript(a, { newCar = 'o carro novo', usedCar = 'meu carro', canPayCash = false } = {}) {
   const lines = [];
   if (a.targets) {
     lines.push(
@@ -131,8 +135,11 @@ export function negotiationScript(a, { newCar = 'o carro novo', usedCar = 'meu c
   }
   if (a.installments > 0) {
     lines.push(
-      `Se eu pagar à vista em vez de financiar, qual o desconto? A taxa zero vale uns ${brl(a.financingBenefit)} para mim, ` +
-        `então só compensa se o desconto for maior que isso. E preciso do CET por escrito.`
+      canPayCash
+        ? `Se eu pagar à vista em vez de financiar, qual o desconto? A taxa zero vale uns ${brl(a.financingBenefit)} para mim, ` +
+            `então só compensa se o desconto for maior que isso. E preciso do CET por escrito.`
+        : `Preciso do CET por escrito, com TAC, IOF e seguro prestamista discriminados. ` +
+            `Se algum desses estiver incluso, quero o valor sem ele.`
     );
   }
   lines.push('Se o valor não fechar, podem incluir emplacamento, IPVA, wallbox instalado ou revisões?');
