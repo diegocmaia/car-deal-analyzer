@@ -101,3 +101,11 @@ test('offerHistory trend', () => {
   assert.equal(trend(100, 90, 92), 'worse');
   assert.equal(offerHistory([]).gapToTarget, null);
 });
+
+test('targets include the trade-in value each one implies at the current price', () => {
+  const a = analyzeDeal({ price: 215000, tradeInOffer: 96000, tradeInFipe: 132128, installments: 0 });
+  assert.deepEqual(
+    [a.targets.opening, a.targets.target, a.targets.walkAway],
+    [89500, 96000, 102500]);
+  assert.deepEqual(a.targets.tradeInAt, { opening: 125500, target: 119000, walkAway: 112500 });
+});

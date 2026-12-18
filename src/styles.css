@@ -80,6 +80,7 @@ small a { color: var(--accent); }
 .ladder span { font-size: .78rem; color: var(--muted); }
 .ladder strong { font-variant-numeric: tabular-nums; }
 .ladder em { font-size: .75rem; color: var(--muted); font-style: normal; }
+.ladder em b { color: var(--ink); font-weight: 600; white-space: nowrap; }
 .ladder .goal { border-color: var(--accent); border-width: 2px; }
 .ladder .now { background: var(--bg); }
 
@@ -90,7 +91,7 @@ dt { color: var(--muted); } dd { margin: 0; text-align: right; font-variant-nume
 .hint { color: var(--muted); margin: 12px 0 0; }
 .if-cash { display: block; margin-top: 4px; font-size: .85rem; }
 .script { padding-left: 20px; line-height: 1.5; } .script li { margin-bottom: 8px; }
-button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 0; background: var(--accent); color: var(--card); cursor: pointer; }
 footer { margin-top: 32px; color: var(--muted); font-size: .8rem; }
 label.check { display: flex; align-items: center; gap: 8px; color: var(--ink); }
 label.check input { display: inline; width: auto; margin: 0; }

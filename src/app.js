@@ -174,10 +174,10 @@ function render(s) {
     ? `<div class="card">
         <h2>Metas de negociação <small>(diferença a pagar)</small></h2>
         <div class="ladder">
-          <div><span>Abrir pedindo</span><strong>${brl(a.targets.opening)}</strong><em>usado a 95% FIPE</em></div>
-          <div class="goal"><span>Meta</span><strong>${secret(brl(a.targets.target))}</strong><em>usado a 90% FIPE</em></div>
-          <div><span>Limite</span><strong>${secret(brl(a.targets.walkAway))}</strong><em>usado a 85% FIPE</em></div>
-          <div class="now"><span>Proposta atual</span><strong>${brl(a.cashPrice)}</strong><em>${pct(a.pctOfFipe)} FIPE</em></div>
+          <div><span>Abrir pedindo</span><strong>${brl(a.targets.opening)}</strong><em>pelo usado <b>${brl(a.targets.tradeInAt.opening)}</b></em><em>95% FIPE</em></div>
+          <div class="goal"><span>Meta</span><strong>${secret(brl(a.targets.target))}</strong><em>pelo usado <b>${secret(brl(a.targets.tradeInAt.target))}</b></em><em>90% FIPE</em></div>
+          <div><span>Limite</span><strong>${secret(brl(a.targets.walkAway))}</strong><em>pelo usado <b>${secret(brl(a.targets.tradeInAt.walkAway))}</b></em><em>85% FIPE</em></div>
+          <div class="now"><span>Proposta atual</span><strong>${brl(a.cashPrice)}</strong><em>pelo usado <b>${brl(a.tradeIn)}</b></em><em>${pct(a.pctOfFipe)} FIPE</em></div>
         </div>
         ${a.targets.moneyLeftOnTable > 0
           ? `<p class="warn">Aceitando a oferta atual você deixa pelo menos <strong>${secret(brl(a.targets.moneyLeftOnTable))}</strong> na mesa.</p>`
@@ -221,7 +221,7 @@ function render(s) {
       <h2>Avaliação do usado ${band}</h2>
       <div class="meter"><div style="width:${Math.min(100, (a.pctOfFipe || 0) * 100)}%"></div>
         <i style="left:85%"></i><i style="left:92%"></i></div>
-      <p>${brl(a.tradeIn)} = <strong>${pct(a.pctOfFipe)}</strong> da FIPE. Faixa justa em troca: 85–92%.</p>
+      <p>${brl(a.tradeIn)} = <strong>${pct(a.pctOfFipe)}</strong> da FIPE. Faixa justa em troca: 85–92%, ou seja, ${brl(a.fipe * 0.85)} a ${brl(a.fipe * 0.92)}.</p>
     </div>` : ''}
 
     ${targets}

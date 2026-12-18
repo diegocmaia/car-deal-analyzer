@@ -74,15 +74,22 @@ export function analyzeDeal(d) {
   const band = pctOfFipe != null ? rateTradeIn(pctOfFipe) : null;
 
   // Negotiation targets, expressed as the difference to pay (price − trade-in).
-  const targets = fipe > 0
-    ? {
-        opening: roundTo(price - fipe * 0.95, 500),
-        target: roundTo(price - fipe * 0.9, 500),
-        walkAway: roundTo(price - fipe * 0.85, 500),
-        tradeInFair: [fipe * 0.85, fipe * 0.92],
-        moneyLeftOnTable: Math.max(0, fipe * 0.85 - tradeIn),
-      }
-    : null;
+  // tradeInAt is the trade-in value each target implies at the current price: context for
+  // the buyer, not a separate number to negotiate (a price cut changes it).
+  let targets = null;
+  if (fipe > 0) {
+    const opening = roundTo(price - fipe * 0.95, 500);
+    const target = roundTo(price - fipe * 0.9, 500);
+    const walkAway = roundTo(price - fipe * 0.85, 500);
+    targets = {
+      opening,
+      target,
+      walkAway,
+      tradeInAt: { opening: price - opening, target: price - target, walkAway: price - walkAway },
+      tradeInFair: [fipe * 0.85, fipe * 0.92],
+      moneyLeftOnTable: Math.max(0, fipe * 0.85 - tradeIn),
+    };
+  }
 
   return {
     price,
